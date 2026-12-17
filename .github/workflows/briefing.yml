@@ -1,0 +1,42 @@
+name: Morgen-Briefing
+on:
+  schedule:            # Zeiten in UTC: Sommer- und Winterzeit
+    - cron: "17 5 * * *"
+    - cron: "17 6 * * *"
+  workflow_dispatch:   # Start per Knopfdruck
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - name: Passt der Zeitplan zur Jahreszeit?
+        id: zeit
+        run: |
+          case "${{ github.event.schedule }}/$(TZ=Europe/Berlin date +%z)" in
+            "17 5 * * */+0200"|"17 6 * * */+0100"|"/"*) echo "los=ja" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.zeit.outputs.los
+      - uses: actions/setup-python@v5
+        if: steps.zeit.outputs.los
+        with:
+          python-version: "3.12"
+      - if: steps.zeit.outputs.los
+        run: pip install feedparser && python briefing.py
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORT: ${{ secrets.SMTP_PASSWORT }}
+          EMAIL_AN: ${{ secrets.EMAIL_AN }}
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.zeit.outputs.los
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        if: steps.zeit.outputs.los
